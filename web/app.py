@@ -4,6 +4,8 @@ import json
 import base64
 import html
 import time
+import io
+from PIL import Image, ImageFile
 
 st.set_page_config(page_title="Green Guard AI", page_icon="🛡️", layout="centered")
 
@@ -60,37 +62,66 @@ if not api_key:
     api_key = st.text_input("Gemini API key", type="password", help="For local testing. For hosted deployment, set GEMINI_API_KEY in Streamlit Secrets.")
 
 photo = st.file_uploader("Choose a plant or leaf photo", type=["jpg", "jpeg", "png", "webp"])
+prepared_image = None
+image_error = None
+
 if photo:
-    st.image(photo, caption="Your uploaded plant photo", use_container_width=True)
+    try:
+        # Some phone images may arrive with a few missing trailing bytes.
+        # Decode and re-encode once before previewing or sending to Gemini.
+        ImageFile.LOAD_TRUNCATED_IMAGES = True
+        with Image.open(io.BytesIO(photo.getvalue())) as source_image:
+            source_image.load()
+            prepared_image = source_image.convert("RGB")
+            prepared_image.thumbnail((1600, 1600))
+        st.image(prepared_image, caption="Your uploaded plant photo", use_container_width=True)
+    except Exception:
+        image_error = "This image file could not be read completely. Please choose the photo again or upload a new JPG/PNG image."
+        st.error(image_error)
+
     if st.button("🌱  Analyse my plant", use_container_width=True):
         if not api_key:
             st.error("Add a Gemini API key to enable image analysis.")
+        elif prepared_image is None:
+            st.error(image_error or "Please upload a valid plant photo.")
         else:
             prompt = """Act as a cautious horticulture assistant for home gardeners in Chennai, India. Analyse this image and return ONLY valid JSON with these keys:
 plant_name, scientific_name, identification_confidence, health_status, visible_symptoms, possible_causes, likely_disease_or_pest, risk_level, recovery_plan, watering, sunlight, soil_and_drainage, prevention, expert_help, uncertainty.
 Use plain English. Arrays for visible_symptoms, possible_causes, recovery_plan, prevention. Distinguish visible observations from possible explanations. If unclear, say so. Do not claim a definite disease from a photo alone. Consider overwatering, underwatering, heat/sun scorch, nutrient issues, pests and fungal/bacterial diseases. Give safe practical steps. Avoid chemical pesticides unless necessary; if mentioned, advise following product label and local rules. Tailor general advice to warm, humid Chennai conditions where relevant."""
             try:
                 with st.spinner("🍃 Green Guard AI is checking your plant..."):
+                    image_buffer = io.BytesIO()
+                    prepared_image.save(image_buffer, format="JPEG", quality=88, optimize=True)
+                    image_bytes = image_buffer.getvalue()
                     body = {
                         "contents": [{"parts": [
                             {"text": prompt},
                             {"inline_data": {
-                                "mime_type": photo.type or "image/jpeg",
-                                "data": base64.b64encode(photo.getvalue()).decode("ascii")
+                                "mime_type": "image/jpeg",
+                                "data": base64.b64encode(image_bytes).decode("ascii")
                             }}
                         ]}],
                         "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"}
                     }
                     endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent"
                     response = None
-                    # Retry only temporary rate-limit/server-capacity errors.
-                    for attempt in range(3):
-                        response = requests.post(endpoint, params={"key": api_key}, json=body, timeout=90)
-                        if response.status_code not in (429, 503) or attempt == 2:
+                    # Retry temporary capacity errors and short-lived rate limits.
+                    for attempt in range(4):
+                        response = requests.post(endpoint, params={"key": api_key}, json=body, timeout=120)
+                        retry_status = response.status_code == 503
+                        if response.status_code == 429:
+                            try:
+                                error_payload = response.json().get("error", {})
+                                retry_code = error_payload.get("status", "")
+                                retry_message = error_payload.get("message", "").lower()
+                                retry_status = retry_code in ("RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS") or "per minute" in retry_message or "per second" in retry_message
+                            except ValueError:
+                                retry_status = False
+                        if not retry_status or attempt == 3:
                             break
                         retry_after = response.headers.get("Retry-After")
                         try:
-                            wait_seconds = min(float(retry_after), 20) if retry_after else 2 ** (attempt + 1)
+                            wait_seconds = min(float(retry_after), 30) if retry_after else 2 ** (attempt + 1)
                         except (TypeError, ValueError):
                             wait_seconds = 2 ** (attempt + 1)
                         time.sleep(wait_seconds)
@@ -113,7 +144,8 @@ Use plain English. Arrays for visible_symptoms, possible_causes, recovery_plan, 
                                 st.error("Gemini usage limit reached (HTTP 429). " + str(error_message))
                                 st.info("Check your project's active limits and usage in Google AI Studio → Rate limits. If the message says quota exceeded, wait for the reset or enable billing/upgrade the project's tier. Repeated retries will not fix a daily quota limit.")
                             elif response.status_code == 503:
-                                st.error("Gemini is temporarily busy (HTTP 503). Please wait a little and try again.")
+                                st.error("Gemini is temporarily unavailable (HTTP 503). Google’s service may be overloaded. Please wait a minute and try again.")
+                                st.caption("The app retried the request automatically. If this continues, check Google’s Gemini API status and try again later.")
                             else:
                                 st.error(f"Gemini API error {response.status_code} ({error_status}): {error_message}")
                         else:
