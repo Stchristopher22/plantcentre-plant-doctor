@@ -37,7 +37,58 @@ div.stButton>button:hover {background:linear-gradient(120deg,#1e563b,#2f754d);tr
 .stAlert {border-radius:16px}
 footer {visibility:hidden}
 @media(max-width:600px){.pc-hero{padding:24px 20px}.pc-hero h1{font-size:2.1rem}.pc-leaf{font-size:26px}}
+/* Gentle opening screen */
+.pc-intro {position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;flex-direction:column;background:linear-gradient(145deg,#f4ffe9,#d9f1d9 55%,#eff9e9);animation:introOut .9s ease 2.3s forwards;pointer-events:none}
+.pc-intro-mark {font-size:56px;animation:introGrow 1.7s ease both}
+.pc-intro-title {font-weight:800;letter-spacing:1px;color:#164c2b;font-size:1.35rem;margin-top:8px}
+.pc-intro-sub {color:#5d8065;font-size:.82rem;margin-top:4px}
+@keyframes introGrow {0%{transform:scale(.2) rotate(-35deg);opacity:0}55%{transform:scale(1.15) rotate(12deg);opacity:1}100%{transform:scale(1) rotate(0)}}
+@keyframes introOut {to{opacity:0;visibility:hidden}}
+/* Airborne leaves */
+.pc-air-leaf {position:fixed;z-index:0;pointer-events:none;opacity:0;color:#56a84c;font-size:22px;animation:airDrift 12s linear infinite}
+.pc-air-1{left:5%;top:30%;animation-delay:0s}.pc-air-2{right:7%;top:52%;animation-delay:3s}.pc-air-3{left:18%;bottom:12%;animation-delay:6s}
+@keyframes airDrift {0%{transform:translate3d(-10px,35px,0) rotate(-35deg);opacity:0}15%{opacity:.35}80%{opacity:.25}100%{transform:translate3d(65px,-110px,0) rotate(55deg);opacity:0}}
+/* Creeper-inspired navigation */
+.pc-nav-wrap {position:relative;margin:18px 0 22px;padding:13px 14px 12px;border:1px solid rgba(106,160,105,.25);border-radius:18px;background:rgba(255,255,255,.62);box-shadow:0 8px 22px rgba(35,86,47,.06);overflow:hidden}
+.pc-vine {height:3px;position:absolute;left:18px;right:18px;top:7px;border-radius:8px;background:linear-gradient(90deg,transparent,#75ae55,#347b43,#75ae55,transparent)}
+.pc-vine:before,.pc-vine:after {content:"";position:absolute;width:18px;height:10px;top:-6px;background:#73b85b;border-radius:100% 0 100% 0;transform:rotate(-25deg)}
+.pc-vine:before{left:22%}.pc-vine:after{right:22%;transform:scaleX(-1) rotate(-25deg)}
+.pc-nav {display:flex;justify-content:center;gap:10px;flex-wrap:wrap;padding-top:4px}
+.pc-nav a {text-decoration:none!important;color:#245b36!important;font-size:.83rem;font-weight:700;padding:7px 13px;border-radius:999px;background:#eaf5e7;border:1px solid #d5e9d1;transition:all .2s ease}
+.pc-nav a:hover {background:#d8edcf;transform:translateY(-2px)}
+/* Seed-to-plant analysis animation */
+.pc-grow-card {display:flex;align-items:center;gap:15px;padding:15px 17px;margin:10px 0 15px;border-radius:18px;background:linear-gradient(110deg,#f0faed,#ffffff);border:1px solid #dcefd8;box-shadow:0 8px 22px rgba(40,90,50,.07)}
+.pc-grow-visual {width:74px;height:74px;flex:0 0 74px;position:relative;border-radius:50%;background:#e2f2dc;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.pc-seed {position:absolute;font-size:23px;animation:seedHide 4s ease-in-out infinite}
+.pc-sprout {position:absolute;font-size:33px;opacity:0;animation:sproutShow 4s ease-in-out infinite}
+.pc-plant {position:absolute;font-size:42px;opacity:0;animation:plantShow 4s ease-in-out infinite}
+.pc-grow-copy strong {display:block;color:#205536;font-size:.98rem}
+.pc-grow-copy span {display:block;color:#69816d;font-size:.8rem;margin-top:3px}
+.pc-grow-track {height:4px;background:#dcebd8;border-radius:9px;overflow:hidden;margin-top:9px}
+.pc-grow-track i {display:block;height:100%;width:35%;border-radius:9px;background:linear-gradient(90deg,#77b85d,#277749);animation:growTrack 4s ease-in-out infinite}
+@keyframes seedHide {0%,25%{opacity:1;transform:scale(1)}38%,100%{opacity:0;transform:scale(.55)}}
+@keyframes sproutShow {0%,28%{opacity:0;transform:translateY(9px) scale(.7)}48%,62%{opacity:1;transform:translateY(0) scale(1)}75%,100%{opacity:0}}
+@keyframes plantShow {0%,58%{opacity:0;transform:scale(.65)}78%,100%{opacity:1;transform:scale(1)}}
+@keyframes growTrack {0%{width:5%}45%{width:48%}100%{width:100%}}
+@media(prefers-reduced-motion:reduce){.pc-intro,.pc-intro-mark,.pc-air-leaf,.pc-seed,.pc-sprout,.pc-plant,.pc-grow-track i{animation:none!important}.pc-intro{display:none}}
+
 </style>
+""", unsafe_allow_html=True)
+
+if not st.session_state.get("intro_shown", False):
+    st.markdown("""
+    <div class="pc-intro">
+      <div class="pc-intro-mark">🌱</div>
+      <div class="pc-intro-title">GREEN GUARD AI</div>
+      <div class="pc-intro-sub">A little care. A greener world.</div>
+    </div>
+    """, unsafe_allow_html=True)
+    st.session_state["intro_shown"] = True
+
+st.markdown("""
+<div class="pc-air-leaf pc-air-1">🍃</div>
+<div class="pc-air-leaf pc-air-2">🌿</div>
+<div class="pc-air-leaf pc-air-3">🍃</div>
 """, unsafe_allow_html=True)
 
 def get_secret_key():
@@ -54,13 +105,29 @@ st.markdown("""
   <span class="pc-leaf leaf-a">🍃</span><span class="pc-leaf leaf-b">🌿</span><span class="pc-leaf leaf-c">🍃</span>
 </div>
 """, unsafe_allow_html=True)
+
+st.markdown("""
+<div class="pc-nav-wrap">
+  <div class="pc-vine"></div>
+  <nav class="pc-nav">
+    <a href="#home">Home</a>
+    <a href="#plant-upload">Plant check</a>
+    <a href="#how-it-works">How it works</a>
+    <a href="#plant-report">Care report</a>
+  </nav>
+</div>
+<div id="home"></div>
+""", unsafe_allow_html=True)
 st.write("Upload a clear photo of a plant or leaf. Green Guard AI will help identify visible symptoms and suggest practical care steps.")
+st.caption("English • Created by NextGen Innovators")
+st.markdown('<div id="how-it-works"></div>', unsafe_allow_html=True)
 st.caption("English • Created by NextGen Innovators")
 
 api_key = get_secret_key()
 if not api_key:
     api_key = st.text_input("Gemini API key", type="password", help="For local testing. For hosted deployment, set GEMINI_API_KEY in Streamlit Secrets.")
 
+st.markdown('<div id="plant-upload"></div>', unsafe_allow_html=True)
 photo = st.file_uploader("Choose a plant or leaf photo", type=["jpg", "jpeg", "png", "webp"])
 prepared_image = None
 image_error = None
@@ -90,6 +157,20 @@ plant_name, scientific_name, identification_confidence, health_status, visible_s
 Use plain English. Arrays for visible_symptoms, possible_causes, recovery_plan, prevention. Distinguish visible observations from possible explanations. If unclear, say so. Do not claim a definite disease from a photo alone. Consider overwatering, underwatering, heat/sun scorch, nutrient issues, pests and fungal/bacterial diseases. Give safe practical steps. Avoid chemical pesticides unless necessary; if mentioned, advise following product label and local rules. Tailor general advice to warm, humid Chennai conditions where relevant."""
             try:
                 with st.spinner("🍃 Green Guard AI is checking your plant..."):
+                    st.markdown("""
+                    <div class="pc-grow-card">
+                      <div class="pc-grow-visual">
+                        <span class="pc-seed">🌰</span>
+                        <span class="pc-sprout">🌱</span>
+                        <span class="pc-plant">🪴</span>
+                      </div>
+                      <div class="pc-grow-copy">
+                        <strong>Growing your plant health report</strong>
+                        <span>Checking leaves · Finding symptoms · Preparing care tips</span>
+                        <div class="pc-grow-track"><i></i></div>
+                      </div>
+                    </div>
+                    """, unsafe_allow_html=True)
                     image_buffer = io.BytesIO()
                     prepared_image.save(image_buffer, format="JPEG", quality=88, optimize=True)
                     image_bytes = image_buffer.getvalue()
@@ -164,6 +245,7 @@ Use plain English. Arrays for visible_symptoms, possible_causes, recovery_plan, 
 
 report = st.session_state.get("plant_report")
 if report:
+    st.markdown('<div id="plant-report"></div>', unsafe_allow_html=True)
     st.divider()
     st.markdown('<div class="pc-section">🌿 Your plant care report</div>', unsafe_allow_html=True)
     plant_name = html.escape(str(report.get("plant_name", "Not identified")))
