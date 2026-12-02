@@ -103,28 +103,33 @@ Use plain English. Arrays for visible_symptoms, possible_causes, recovery_plan, 
                         ]}],
                         "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"}
                     }
-                    endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent"
+                    # Try the primary model first, then a lighter fallback if Google
+                    # reports temporary service overload (503). Quota errors (429)
+                    # are shown directly instead of repeatedly consuming requests.
+                    model_names = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
                     response = None
-                    # Retry temporary capacity errors and short-lived rate limits.
-                    for attempt in range(4):
-                        response = requests.post(endpoint, params={"key": api_key}, json=body, timeout=120)
-                        retry_status = response.status_code == 503
-                        if response.status_code == 429:
+                    used_model = None
+
+                    for model_index, model_name in enumerate(model_names):
+                        endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+                        for attempt in range(2):
+                            response = requests.post(endpoint, params={"key": api_key}, json=body, timeout=120)
+                            if response.status_code != 503 or attempt == 1:
+                                break
+                            retry_after = response.headers.get("Retry-After")
                             try:
-                                error_payload = response.json().get("error", {})
-                                retry_code = error_payload.get("status", "")
-                                retry_message = error_payload.get("message", "").lower()
-                                retry_status = retry_code in ("RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS") or "per minute" in retry_message or "per second" in retry_message
-                            except ValueError:
-                                retry_status = False
-                        if not retry_status or attempt == 3:
+                                wait_seconds = min(float(retry_after), 15) if retry_after else 3
+                            except (TypeError, ValueError):
+                                wait_seconds = 3
+                            time.sleep(wait_seconds)
+
+                        if response.status_code == 200:
+                            used_model = model_name
                             break
-                        retry_after = response.headers.get("Retry-After")
-                        try:
-                            wait_seconds = min(float(retry_after), 30) if retry_after else 2 ** (attempt + 1)
-                        except (TypeError, ValueError):
-                            wait_seconds = 2 ** (attempt + 1)
-                        time.sleep(wait_seconds)
+                        # A 503 may be a temporary capacity issue; try the fallback.
+                        # Do not switch models for 429, invalid-key or other errors.
+                        if response.status_code != 503 or model_index == len(model_names) - 1:
+                            break
 
                     if response is None:
                         st.error("The AI service did not return a response. Please try again.")
@@ -142,15 +147,16 @@ Use plain English. Arrays for visible_symptoms, possible_causes, recovery_plan, 
 
                             if response.status_code == 429:
                                 st.error("Gemini usage limit reached (HTTP 429). " + str(error_message))
-                                st.info("Check your project's active limits and usage in Google AI Studio → Rate limits. If the message says quota exceeded, wait for the reset or enable billing/upgrade the project's tier. Repeated retries will not fix a daily quota limit.")
+                                st.info("Check your project's active limits and usage in Google AI Studio → Rate limits. If the message says quota exceeded, wait for the reset or enable billing/upgrade the project's tier. A different model may have a separate quota, but this app will not switch models automatically for quota errors.")
                             elif response.status_code == 503:
-                                st.error("Gemini is temporarily unavailable (HTTP 503). Google’s service may be overloaded. Please wait a minute and try again.")
-                                st.caption("The app retried the request automatically. If this continues, check Google’s Gemini API status and try again later.")
+                                st.error("Gemini is temporarily unavailable (HTTP 503) on both available models. Google’s service may be overloaded. Please wait and try again later.")
+                                st.caption("The app tried its primary model and a lighter fallback model. If this continues, check Google’s Gemini API status.")
                             else:
                                 st.error(f"Gemini API error {response.status_code} ({error_status}): {error_message}")
                         else:
                             result_text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
                             st.session_state["plant_report"] = json.loads(result_text)
+                            st.caption(f"Analysis model: {used_model}")
             except requests.RequestException as exc:
                 st.error(f"Network error while contacting Gemini: {exc}")
             except Exception as exc:
